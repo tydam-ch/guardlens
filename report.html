@@ -46,7 +46,7 @@ footer{margin-top:36px;padding-top:16px;border-top:1px solid #dfe6e9;font-size:1
 // ReferenceError，整个脚本挂掉 —— 页面看起来"按钮点了没反应"。
 const REGISTRY_API = "https://api.github.com/gists/9f0a3896bd6783332737471051ddc91e";
 const REGISTRY_URL = "https://gist.githubusercontent.com/tydam-ch/9f0a3896bd6783332737471051ddc91e/raw/api.json";
-const FALLBACK_API = "https://60216f81f20e06db-183-6-87-53.serveousercontent.com";
+const FALLBACK_API = "https://8afb83a7fab2c820-183-6-87-53.serveousercontent.com";
 
 // 破缓存用：注册表有 300 秒缓存，加随机参数即可拿到最新值。
 function _cb(){ return "?cb=" + Date.now(); }
@@ -118,9 +118,14 @@ async function patchOrderLinks(){
 }
 
 (async function(){
-  const id=new URLSearchParams(location.search).get('id');
+  const q=new URLSearchParams(location.search);
+  const id=q.get('id');
   const hint=document.getElementById('hint');
   if(!id){hint.textContent='链接缺少线索编号，请重新试检。';return;}
+  // 签名必须原样透传：exp/sig 是报告的访问凭证。
+  // 漏掉任何一个，后端都会按 403 拒绝 —— 这是故意的，不是可以把签名去掉。
+  const exp=q.get('exp'), sig=q.get('sig');
+  if(!exp || !sig){hint.textContent='链接缺少访问凭证，请从试检结果页重新获取。';return;}
   const base=await resolveApiBase(FALLBACK_API);
   if(!base){
     hint.textContent='暂时连不上检测服务，请稍后重试（后端地址每 10 分钟轮换一次）。';
@@ -128,7 +133,8 @@ async function patchOrderLinks(){
   }
   // 跳到真实后端的报告页。用 replace 而不是 href，
   // 避免客户后退时又回到这个跳板、再跳一次。
-  location.replace(base+"/report/"+encodeURIComponent(id));
+  location.replace(base+"/report/"+encodeURIComponent(id)
+    +"?exp="+encodeURIComponent(exp)+"&sig="+encodeURIComponent(sig));
 })();
 </script>
 </div></body></html>
