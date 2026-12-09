@@ -39,7 +39,8 @@ footer{margin-top:36px;padding-top:16px;border-top:1px solid #dfe6e9;font-size:1
   <h1>隐私合规体检</h1>
   <p>把「隐私政策会被审核打回」拆成逐条可核对、可粘贴的整改清单。</p>
   <p>依据：《个人信息保护法》第十七条等 · 《App违法违规收集使用个人信息行为认定方法》 · 平台审核公开口径</p>
-  <p style="margin-top:16px"><a class="btn" href="scan.html">免费试检 →</a></p>
+  <p style="margin-top:16px"><a class="btn" href="scan.html">免费试检 →</a>
+  <a class="btn g" data-order="/scan" href="scan.html">直接下单 →</a></p>
 </div>
 
 <h2>为什么被打回的是你</h2>
@@ -50,7 +51,7 @@ footer{margin-top:36px;padding-top:16px;border-top:1px solid #dfe6e9;font-size:1
   内容不全、权限与功能不匹配、同意前提前收集、第三方共享未告知。</p>
 </div>
 
-<h2>产品</h2>
+<h2 id="price">产品</h2>
 <div class="grid">
 <div class="card">
   <h3>隐私合规体检 · 完整版</h3>
@@ -58,6 +59,7 @@ footer{margin-top:36px;padding-top:16px;border-top:1px solid #dfe6e9;font-size:1
   <p class="small">完整缺漏清单 + 逐条法条依据 + 原文行号定位 + 可直接粘贴的整改条款 + 3 份附件表格</p>
   <ul class="small"><li>全部缺漏项（不限条数）</li><li>每项对应法条与要点摘录</li><li>每项在原文中的行号定位</li><li>可直接粘贴的整改条款正文</li><li>第三方 SDK 清单、字段对照表、对外提供清单</li><li>8 项人工自检表（平台驳回口径）</li></ul>
   <a class="btn" href="scan.html">免费试检</a>
+  <a class="btn g" data-order="/scan" href="scan.html">下单</a>
 </div>
 <div class="card">
   <h3>隐私合规体检 · 仅体检报告</h3>
@@ -65,6 +67,7 @@ footer{margin-top:36px;padding-top:16px;border-top:1px solid #dfe6e9;font-size:1
   <p class="small">只出缺漏清单与法条依据，不含整改成稿</p>
   <ul class="small"><li>全部缺漏项清单</li><li>每项法条依据与原文行号</li><li>8 项人工自检表</li></ul>
   <a class="btn" href="scan.html">免费试检</a>
+  <a class="btn g" data-order="/scan" href="scan.html">下单</a>
 </div></div>
 
 <h2>我们做与不做</h2>
@@ -93,4 +96,89 @@ footer{margin-top:36px;padding-top:16px;border-top:1px solid #dfe6e9;font-size:1
 
 <footer>本工具输出为程序对文本的字面比对结果，不构成法律意见或合规结论。
 最终判断请咨询执业律师。</footer>
-</div></body></html>
+</div>
+<script>
+
+// 端点解析：运行时去注册表查当前后端地址。
+// 为什么必须运行时查 —— 隧道地址每 10 分钟换一次，写死的地址必然过期，
+// 表现为"请求失败"，而且很难联想到是地址过期。
+//
+// 声明顺序有讲究：FALLBACK_API 必须**先于**任何函数定义出现，
+// 否则 const 的暂时性死区（TDZ）会让先执行的函数引用它时抛
+// ReferenceError，整个脚本挂掉 —— 页面看起来"按钮点了没反应"。
+const REGISTRY_API = "https://api.github.com/gists/9f0a3896bd6783332737471051ddc91e";
+const REGISTRY_URL = "https://gist.githubusercontent.com/tydam-ch/9f0a3896bd6783332737471051ddc91e/raw/api.json";
+const FALLBACK_API = "https://60216f81f20e06db-183-6-87-53.serveousercontent.com";
+
+// 破缓存用：注册表有 300 秒缓存，加随机参数即可拿到最新值。
+function _cb(){ return "?cb=" + Date.now(); }
+
+// 读注册表：API 优先，raw 兜底。
+// 为什么 API 优先 —— 实测 /raw/api.json（无 SHA）在 Gist 更新后仍返回
+// **旧内容**，CDN 显示 MISS、带随机 query 也一样（源站钉住了旧版本）。
+// 而 api.github.com/gists/<id> 始终返回最新内容，且匿名可读、带 CORS。
+async function loadRegistry(){
+  try{
+    if(REGISTRY_API){
+      const r = await fetch(REGISTRY_API + _cb(), {cache:"no-store"});
+      if(r.ok){
+        const j = await r.json();
+        const c = ((j.files||{})["api.json"]||{}).content;
+        if(c){
+          const d = JSON.parse(c);
+          if(d && d.api_base) return d;
+        }
+      }
+    }
+  }catch(e){ /* 试 raw */ }
+  try{
+    if(REGISTRY_URL){
+      const r = await fetch(REGISTRY_URL + _cb(), {cache:"no-store"});
+      if(r.ok){
+        const d = await r.json();
+        if(d && d.api_base) return d;
+      }
+    }
+  }catch(e){ /* 退回构建时兜底地址 */ }
+  return null;
+}
+
+// 依次尝试候选后端地址，第一个能通 /api/health 的就用它。
+// 多候选是为了扛住「隧道刚换址、注册表还没更新」的窗口期。
+//
+// **顺序很重要：注册表优先，兜底地址在后。**
+// 兜底地址是「构建那一刻」的后端快照，可能早就失效，也可能还活着但
+// 指向旧进程。若把它排前面，它一旦健康检查通过就被选中，注册表里的
+// 实时真值永远轮不到 —— 表现为「隧道换了地址，静态站还在用旧的」。
+async function resolveApiBase(candidates){
+  const list = [];
+  const reg = await loadRegistry();
+  if(reg && reg.api_base) list.push(reg.api_base);
+  if(candidates) list.push(candidates);
+  for(const b of list){
+    if(!b) continue;
+    try{
+      const c = new AbortController();
+      const t = setTimeout(()=>c.abort(), 5000);
+      const r = await fetch(b + "/api/health", {signal:c.signal});
+      clearTimeout(t);
+      if(r.ok) return b.replace(/\/$/,"");
+    }catch(e){ /* 试下一个 */ }
+  }
+  return list.length ? String(list[0]).replace(/\/$/,"") : "";
+}
+
+// 下单入口改写：静态站自己不能收款（下单要写台账、生成订单），
+// 必须跳到后端去。链接先写死成兜底值，运行时换成真实后端地址。
+// 不做这一步的话，静态站上的「立即下单」永远指向不存在的路径。
+async function patchOrderLinks(){
+  const base = await resolveApiBase(FALLBACK_API);
+  if(!base) return;
+  document.querySelectorAll("[data-order]").forEach(function(a){
+    a.href = base + (a.getAttribute("data-order") || "/scan");
+  });
+}
+
+patchOrderLinks();
+</script>
+</body></html>

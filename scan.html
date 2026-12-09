@@ -43,7 +43,88 @@ footer{margin-top:36px;padding-top:16px;border-top:1px solid #dfe6e9;font-size:1
 </div>
 <div id="out"></div>
 <script>
-const API="https://0a6ad73223fa4bdd-183-6-87-53.serveousercontent.com/api/free-scan";
+
+// 端点解析：运行时去注册表查当前后端地址。
+// 为什么必须运行时查 —— 隧道地址每 10 分钟换一次，写死的地址必然过期，
+// 表现为"请求失败"，而且很难联想到是地址过期。
+//
+// 声明顺序有讲究：FALLBACK_API 必须**先于**任何函数定义出现，
+// 否则 const 的暂时性死区（TDZ）会让先执行的函数引用它时抛
+// ReferenceError，整个脚本挂掉 —— 页面看起来"按钮点了没反应"。
+const REGISTRY_API = "https://api.github.com/gists/9f0a3896bd6783332737471051ddc91e";
+const REGISTRY_URL = "https://gist.githubusercontent.com/tydam-ch/9f0a3896bd6783332737471051ddc91e/raw/api.json";
+const FALLBACK_API = "https://60216f81f20e06db-183-6-87-53.serveousercontent.com";
+
+// 破缓存用：注册表有 300 秒缓存，加随机参数即可拿到最新值。
+function _cb(){ return "?cb=" + Date.now(); }
+
+// 读注册表：API 优先，raw 兜底。
+// 为什么 API 优先 —— 实测 /raw/api.json（无 SHA）在 Gist 更新后仍返回
+// **旧内容**，CDN 显示 MISS、带随机 query 也一样（源站钉住了旧版本）。
+// 而 api.github.com/gists/<id> 始终返回最新内容，且匿名可读、带 CORS。
+async function loadRegistry(){
+  try{
+    if(REGISTRY_API){
+      const r = await fetch(REGISTRY_API + _cb(), {cache:"no-store"});
+      if(r.ok){
+        const j = await r.json();
+        const c = ((j.files||{})["api.json"]||{}).content;
+        if(c){
+          const d = JSON.parse(c);
+          if(d && d.api_base) return d;
+        }
+      }
+    }
+  }catch(e){ /* 试 raw */ }
+  try{
+    if(REGISTRY_URL){
+      const r = await fetch(REGISTRY_URL + _cb(), {cache:"no-store"});
+      if(r.ok){
+        const d = await r.json();
+        if(d && d.api_base) return d;
+      }
+    }
+  }catch(e){ /* 退回构建时兜底地址 */ }
+  return null;
+}
+
+// 依次尝试候选后端地址，第一个能通 /api/health 的就用它。
+// 多候选是为了扛住「隧道刚换址、注册表还没更新」的窗口期。
+//
+// **顺序很重要：注册表优先，兜底地址在后。**
+// 兜底地址是「构建那一刻」的后端快照，可能早就失效，也可能还活着但
+// 指向旧进程。若把它排前面，它一旦健康检查通过就被选中，注册表里的
+// 实时真值永远轮不到 —— 表现为「隧道换了地址，静态站还在用旧的」。
+async function resolveApiBase(candidates){
+  const list = [];
+  const reg = await loadRegistry();
+  if(reg && reg.api_base) list.push(reg.api_base);
+  if(candidates) list.push(candidates);
+  for(const b of list){
+    if(!b) continue;
+    try{
+      const c = new AbortController();
+      const t = setTimeout(()=>c.abort(), 5000);
+      const r = await fetch(b + "/api/health", {signal:c.signal});
+      clearTimeout(t);
+      if(r.ok) return b.replace(/\/$/,"");
+    }catch(e){ /* 试下一个 */ }
+  }
+  return list.length ? String(list[0]).replace(/\/$/,"") : "";
+}
+
+// 下单入口改写：静态站自己不能收款（下单要写台账、生成订单），
+// 必须跳到后端去。链接先写死成兜底值，运行时换成真实后端地址。
+// 不做这一步的话，静态站上的「立即下单」永远指向不存在的路径。
+async function patchOrderLinks(){
+  const base = await resolveApiBase(FALLBACK_API);
+  if(!base) return;
+  document.querySelectorAll("[data-order]").forEach(function(a){
+    a.href = base + (a.getAttribute("data-order") || "/scan");
+  });
+}
+
+let API_BASE="";
 async function scan(){
   const t=document.getElementById('txt').value.trim();
   const out=document.getElementById('out');
@@ -51,10 +132,20 @@ async function scan(){
   if(t.length<30){hint.textContent='内容太短，请粘贴完整政策正文（至少 30 字）';out.innerHTML='';return;}
   hint.textContent='正在比对…';
   try{
-    const r=await fetch(API,{method:'POST',headers:{'Content-Type':'application/json'},
+    if(!API_BASE){
+      API_BASE=await resolveApiBase(FALLBACK_API);
+      if(!API_BASE){
+        hint.textContent='暂时连不上检测服务，请稍后重试（后端地址每 10 分钟轮换一次，'
+          +'若长时间不通请通过仓库页反馈）';
+        out.innerHTML='';return;
+      }
+    }
+    const r=await fetch(API_BASE+"/api/free-scan",{method:'POST',
+      headers:{'Content-Type':'application/json'},
       body:JSON.stringify({text:t,name:'policy.txt'})});
+    if(!r.ok){hint.textContent='检测服务返回 '+r.status;out.innerHTML='';return;}
     const j=await r.json();
-    if(j.error){hint.textContent=j.error;return;}
+    if(j.error){hint.textContent=j.error;out.innerHTML='';return;}
     const s=j.summary;
     let h='<div class="card"><h3>试检结果</h3><p>共 <b>'+s.total+'</b> 项待处理：'
       +'高危 <b>'+s.high+'</b>、注意 '+s.medium+'、提示 '+s.low+'</p>'
@@ -67,10 +158,50 @@ async function scan(){
     if(j.truncated){
       h+='<div class="card"><h3>还有 '+(s.total-j.preview.length)+' 项未展示</h3>'
         +'<p class="small">完整版含全部缺漏项、法条依据、原文行号、可直接粘贴的整改条款、'
-        +'合并稿与三份附件表格。</p><p><a class="btn" href="index.html#price">查看价格 →</a></p></div>';
+        +'合并稿与三份附件表格。</p>'
+        +'<p><a class="btn" href="index.html#price">查看价格 →</a></p></div>';
     }
     out.innerHTML=h; hint.textContent='';
-  }catch(e){hint.textContent='请求失败：'+e+'（若为静态部署，请改用本地服务版）';}
+    leadBox(t, s.total);
+  }catch(e){hint.textContent='请求失败：'+e;out.innerHTML='';}
+}
+
+// 线索收集：免费试检的人若不留联系方式，就永远联系不上。
+// 这是漏斗上最大的一处漏点 —— 他看完 3 条预览就走，我们什么都不知道。
+// 所以在结果区直接给一个「留邮箱拿完整缺漏清单」的入口。
+function leadBox(t,total){
+  const box=document.createElement('div');
+  box.className='card';
+  box.innerHTML='<h3>留下联系方式，拿完整缺漏清单</h3>'
+    +'<p class="small">上面只展示了前 3 项，一共 <b>'+total+'</b> 项待处理。'
+    +'留下邮箱或微信，我们把全部缺漏项、法条依据与原文行号发给你'
+    +'（也可直接下单，本工具不会替你编造业务信息）。</p>'
+    +'<p><input id="leadmail" type="text" placeholder="邮箱或微信，方便交付">'
+    +'<button class="btn" onclick="sendLead()">发送完整清单</button></p>'
+    +'<p class="small" id="leadhint"></p>';
+  document.getElementById('out').appendChild(box);
+}
+
+async function sendLead(){
+  const v=document.getElementById('leadmail').value.trim();
+  const h=document.getElementById('leadhint');
+  if(!v){h.textContent='请先填写联系方式';return;}
+  const t=document.getElementById('txt').value.trim();
+  try{
+    if(!API_BASE){API_BASE=await resolveApiBase(FALLBACK_API);}
+    if(!API_BASE){h.textContent='暂时连不上检测服务，请稍后重试';return;}
+    const r=await fetch(API_BASE+"/api/lead",{method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({contact:v,text:t,name:'policy.txt',
+        note:'free-scan 完整清单'})});
+    if(!r.ok){h.textContent='提交失败（'+r.status+'），请稍后重试';return;}
+    const j=await r.json();
+    if(j.error){h.textContent=j.error;return;}
+    h.innerHTML='已收到。完整清单（'+j.total+' 项，其中高危 '+j.high+' 项）：'
+      +'<br><a href="'+j.report_url+'">点此查看完整缺漏清单 →</a>'
+      +'<br>要带整改条款、合并稿与附件表格的版本，'
+      +'<a href="index.html#price">看价格 →</a>';
+  }catch(e){h.textContent='提交失败：'+e;}
 }
 </script>
 </div></body></html>

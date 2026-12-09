@@ -1,0 +1,134 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>完整缺漏清单 · 隐私合规体检</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f4f6f8;color:#1c2833;
+font:15px/1.75 -apple-system,"Segoe UI","Microsoft YaHei",sans-serif}
+.wrap{max-width:900px;margin:0 auto;padding:26px 20px 60px}
+.hero{background:#0f2b46;color:#fff;border-radius:12px;padding:36px 34px;margin-bottom:22px}
+.hero h1{margin:0 0 8px;font-size:28px}
+.hero p{margin:6px 0;color:#c3d3e0}
+h2{font-size:20px;margin:30px 0 12px;padding-bottom:8px;border-bottom:2px solid #1c2833}
+.card{background:#fff;border:1px solid #e1e6ea;border-radius:10px;padding:18px 22px;margin:12px 0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px}
+.btn{display:inline-block;background:#1b6ca8;color:#fff;border-radius:6px;padding:11px 22px;
+text-decoration:none;font-size:15px;margin-top:8px}
+.btn.g{background:#5d6d7e}
+.badge{display:inline-block;background:#c0392b;color:#fff;font-size:11px;padding:2px 9px;border-radius:10px}
+.badge.m{background:#d68910}.badge.l{background:#2874a6}
+ol,ul{padding-left:22px}
+li{margin:5px 0}
+code{background:#eef2f4;padding:1px 5px;border-radius:3px;font-size:13px}
+pre{background:#fbfcfc;border:1px solid #e1e6ea;border-radius:6px;padding:12px 14px;overflow:auto;
+white-space:pre-wrap;font:13px/1.65 ui-monospace,Consolas,monospace}
+table{width:100%;border-collapse:collapse;font-size:13px;background:#fff}
+th,td{border:1px solid #dfe6e9;padding:8px 10px;text-align:left;vertical-align:top}
+th{background:#f8f9f9}
+textarea{width:100%;min-height:260px;padding:12px;border:1px solid #cfd8dc;border-radius:6px;
+font:13px/1.6 ui-monospace,Consolas,monospace}
+input,select{padding:9px 12px;border:1px solid #cfd8dc;border-radius:6px;font-size:14px;width:100%}
+.err{background:#fdedec;border:1px solid #f5c6cb;color:#78281f;padding:10px 14px;border-radius:6px}
+.small{font-size:13px;color:#5d6d7e}
+footer{margin-top:36px;padding-top:16px;border-top:1px solid #dfe6e9;font-size:12px;color:#7b8a8b}
+.post{background:#fff;border:1px solid #e1e6ea;border-radius:10px;padding:22px 26px;margin:12px 0}
+</style></head><body><div class="wrap">
+<div class="hero"><h1>完整缺漏清单</h1><p>正在加载…</p></div>
+<div class="card" id="msg"><p class="small" id="hint">正在连接检测服务…</p></div>
+<script>
+
+// 端点解析：运行时去注册表查当前后端地址。
+// 为什么必须运行时查 —— 隧道地址每 10 分钟换一次，写死的地址必然过期，
+// 表现为"请求失败"，而且很难联想到是地址过期。
+//
+// 声明顺序有讲究：FALLBACK_API 必须**先于**任何函数定义出现，
+// 否则 const 的暂时性死区（TDZ）会让先执行的函数引用它时抛
+// ReferenceError，整个脚本挂掉 —— 页面看起来"按钮点了没反应"。
+const REGISTRY_API = "https://api.github.com/gists/9f0a3896bd6783332737471051ddc91e";
+const REGISTRY_URL = "https://gist.githubusercontent.com/tydam-ch/9f0a3896bd6783332737471051ddc91e/raw/api.json";
+const FALLBACK_API = "https://60216f81f20e06db-183-6-87-53.serveousercontent.com";
+
+// 破缓存用：注册表有 300 秒缓存，加随机参数即可拿到最新值。
+function _cb(){ return "?cb=" + Date.now(); }
+
+// 读注册表：API 优先，raw 兜底。
+// 为什么 API 优先 —— 实测 /raw/api.json（无 SHA）在 Gist 更新后仍返回
+// **旧内容**，CDN 显示 MISS、带随机 query 也一样（源站钉住了旧版本）。
+// 而 api.github.com/gists/<id> 始终返回最新内容，且匿名可读、带 CORS。
+async function loadRegistry(){
+  try{
+    if(REGISTRY_API){
+      const r = await fetch(REGISTRY_API + _cb(), {cache:"no-store"});
+      if(r.ok){
+        const j = await r.json();
+        const c = ((j.files||{})["api.json"]||{}).content;
+        if(c){
+          const d = JSON.parse(c);
+          if(d && d.api_base) return d;
+        }
+      }
+    }
+  }catch(e){ /* 试 raw */ }
+  try{
+    if(REGISTRY_URL){
+      const r = await fetch(REGISTRY_URL + _cb(), {cache:"no-store"});
+      if(r.ok){
+        const d = await r.json();
+        if(d && d.api_base) return d;
+      }
+    }
+  }catch(e){ /* 退回构建时兜底地址 */ }
+  return null;
+}
+
+// 依次尝试候选后端地址，第一个能通 /api/health 的就用它。
+// 多候选是为了扛住「隧道刚换址、注册表还没更新」的窗口期。
+//
+// **顺序很重要：注册表优先，兜底地址在后。**
+// 兜底地址是「构建那一刻」的后端快照，可能早就失效，也可能还活着但
+// 指向旧进程。若把它排前面，它一旦健康检查通过就被选中，注册表里的
+// 实时真值永远轮不到 —— 表现为「隧道换了地址，静态站还在用旧的」。
+async function resolveApiBase(candidates){
+  const list = [];
+  const reg = await loadRegistry();
+  if(reg && reg.api_base) list.push(reg.api_base);
+  if(candidates) list.push(candidates);
+  for(const b of list){
+    if(!b) continue;
+    try{
+      const c = new AbortController();
+      const t = setTimeout(()=>c.abort(), 5000);
+      const r = await fetch(b + "/api/health", {signal:c.signal});
+      clearTimeout(t);
+      if(r.ok) return b.replace(/\/$/,"");
+    }catch(e){ /* 试下一个 */ }
+  }
+  return list.length ? String(list[0]).replace(/\/$/,"") : "";
+}
+
+// 下单入口改写：静态站自己不能收款（下单要写台账、生成订单），
+// 必须跳到后端去。链接先写死成兜底值，运行时换成真实后端地址。
+// 不做这一步的话，静态站上的「立即下单」永远指向不存在的路径。
+async function patchOrderLinks(){
+  const base = await resolveApiBase(FALLBACK_API);
+  if(!base) return;
+  document.querySelectorAll("[data-order]").forEach(function(a){
+    a.href = base + (a.getAttribute("data-order") || "/scan");
+  });
+}
+
+(async function(){
+  const id=new URLSearchParams(location.search).get('id');
+  const hint=document.getElementById('hint');
+  if(!id){hint.textContent='链接缺少线索编号，请重新试检。';return;}
+  const base=await resolveApiBase(FALLBACK_API);
+  if(!base){
+    hint.textContent='暂时连不上检测服务，请稍后重试（后端地址每 10 分钟轮换一次）。';
+    return;
+  }
+  // 跳到真实后端的报告页。用 replace 而不是 href，
+  // 避免客户后退时又回到这个跳板、再跳一次。
+  location.replace(base+"/report/"+encodeURIComponent(id));
+})();
+</script>
+</div></body></html>
