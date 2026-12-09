@@ -1,0 +1,76 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>免费试检 · 隐私合规体检</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f4f6f8;color:#1c2833;
+font:15px/1.75 -apple-system,"Segoe UI","Microsoft YaHei",sans-serif}
+.wrap{max-width:900px;margin:0 auto;padding:26px 20px 60px}
+.hero{background:#0f2b46;color:#fff;border-radius:12px;padding:36px 34px;margin-bottom:22px}
+.hero h1{margin:0 0 8px;font-size:28px}
+.hero p{margin:6px 0;color:#c3d3e0}
+h2{font-size:20px;margin:30px 0 12px;padding-bottom:8px;border-bottom:2px solid #1c2833}
+.card{background:#fff;border:1px solid #e1e6ea;border-radius:10px;padding:18px 22px;margin:12px 0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px}
+.btn{display:inline-block;background:#1b6ca8;color:#fff;border-radius:6px;padding:11px 22px;
+text-decoration:none;font-size:15px;margin-top:8px}
+.btn.g{background:#5d6d7e}
+.badge{display:inline-block;background:#c0392b;color:#fff;font-size:11px;padding:2px 9px;border-radius:10px}
+.badge.m{background:#d68910}.badge.l{background:#2874a6}
+ol,ul{padding-left:22px}
+li{margin:5px 0}
+code{background:#eef2f4;padding:1px 5px;border-radius:3px;font-size:13px}
+pre{background:#fbfcfc;border:1px solid #e1e6ea;border-radius:6px;padding:12px 14px;overflow:auto;
+white-space:pre-wrap;font:13px/1.65 ui-monospace,Consolas,monospace}
+table{width:100%;border-collapse:collapse;font-size:13px;background:#fff}
+th,td{border:1px solid #dfe6e9;padding:8px 10px;text-align:left;vertical-align:top}
+th{background:#f8f9f9}
+textarea{width:100%;min-height:260px;padding:12px;border:1px solid #cfd8dc;border-radius:6px;
+font:13px/1.6 ui-monospace,Consolas,monospace}
+input,select{padding:9px 12px;border:1px solid #cfd8dc;border-radius:6px;font-size:14px;width:100%}
+.err{background:#fdedec;border:1px solid #f5c6cb;color:#78281f;padding:10px 14px;border-radius:6px}
+.small{font-size:13px;color:#5d6d7e}
+footer{margin-top:36px;padding-top:16px;border-top:1px solid #dfe6e9;font-size:12px;color:#7b8a8b}
+.post{background:#fff;border:1px solid #e1e6ea;border-radius:10px;padding:22px 26px;margin:12px 0}
+</style></head><body><div class="wrap">
+<div class="hero"><h1>免费试检</h1><p>粘贴隐私政策正文，立刻看到缺了多少项。</p></div>
+<div class="card">
+  <label class="small">隐私政策正文</label>
+  <textarea id="txt" placeholder="把隐私政策的正文粘贴到这里……"></textarea>
+  <p><button class="btn" onclick="scan()">开始试检</button>
+  <a class="btn g" href="index.html">返回</a></p>
+  <p class="small" id="hint"></p>
+</div>
+<div id="out"></div>
+<script>
+const API="https://a8ae83c325bed2a5-183-6-87-53.serveousercontent.com/api/free-scan";
+async function scan(){
+  const t=document.getElementById('txt').value.trim();
+  const out=document.getElementById('out');
+  const hint=document.getElementById('hint');
+  if(t.length<30){hint.textContent='内容太短，请粘贴完整政策正文（至少 30 字）';out.innerHTML='';return;}
+  hint.textContent='正在比对…';
+  try{
+    const r=await fetch(API,{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({text:t,name:'policy.txt'})});
+    const j=await r.json();
+    if(j.error){hint.textContent=j.error;return;}
+    const s=j.summary;
+    let h='<div class="card"><h3>试检结果</h3><p>共 <b>'+s.total+'</b> 项待处理：'
+      +'高危 <b>'+s.high+'</b>、注意 '+s.medium+'、提示 '+s.low+'</p>'
+      +'<p class="small">完备度 '+s.score+'（仅供前后对比，不代表合规结论）· '+s.grade+'</p></div>';
+    for(const f of j.preview){
+      h+='<div class="card"><span class="badge '+(f.severity==="medium"?"m":f.severity==="low"?"l":"")+'">'
+        +f.severity_cn+'</span> <b>'+f.title+'</b><br><span class="small">依据：'+f.law+'</span>'
+        +'<ul class="small">'+f.evidence.map(e=>'<li>'+e+'</li>').join('')+'</ul></div>';
+    }
+    if(j.truncated){
+      h+='<div class="card"><h3>还有 '+(s.total-j.preview.length)+' 项未展示</h3>'
+        +'<p class="small">完整版含全部缺漏项、法条依据、原文行号、可直接粘贴的整改条款、'
+        +'合并稿与三份附件表格。</p><p><a class="btn" href="index.html#price">查看价格 →</a></p></div>';
+    }
+    out.innerHTML=h; hint.textContent='';
+  }catch(e){hint.textContent='请求失败：'+e+'（若为静态部署，请改用本地服务版）';}
+}
+</script>
+</div></body></html>
