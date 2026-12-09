@@ -53,7 +53,7 @@
 
 ---
 
-免费试检（粘贴你的隐私政策看缺漏）：https://6d673a605bbed486-183-6-87-53.serveousercontent.com/scan
+免费试检（粘贴你的隐私政策看缺漏）：https://tydam-ch.github.io/guardlens/scan
 
 
 ---
