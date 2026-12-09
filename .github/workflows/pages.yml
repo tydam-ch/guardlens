@@ -1,6 +1,8 @@
 name: Deploy site to GitHub Pages
 
-on:
+# 注意：GitHub Actions 的 YAML 里 on: 必须加引号写成 "on:"，
+# 否则被 YAML 解析成布尔值 true，触发器直接失效（实测 dispatch 返回 422）。
+"on":
   push:
     branches: [pages-source]
   workflow_dispatch:
