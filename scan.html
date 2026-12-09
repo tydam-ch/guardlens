@@ -53,7 +53,7 @@ footer{margin-top:36px;padding-top:16px;border-top:1px solid #dfe6e9;font-size:1
 // ReferenceError，整个脚本挂掉 —— 页面看起来"按钮点了没反应"。
 const REGISTRY_API = "https://api.github.com/gists/9f0a3896bd6783332737471051ddc91e";
 const REGISTRY_URL = "https://gist.githubusercontent.com/tydam-ch/9f0a3896bd6783332737471051ddc91e/raw/api.json";
-const FALLBACK_API = "https://8afb83a7fab2c820-183-6-87-53.serveousercontent.com";
+const FALLBACK_API = "https://cfe32456beb77d39-183-6-87-53.serveousercontent.com";
 
 // 破缓存用：注册表有 300 秒缓存，加随机参数即可拿到最新值。
 function _cb(){ return "?cb=" + Date.now(); }
@@ -122,6 +122,28 @@ async function patchOrderLinks(){
   document.querySelectorAll("[data-order]").forEach(function(a){
     a.href = base + (a.getAttribute("data-order") || "/scan");
   });
+}
+
+// 匿名访问埋点：静态站（Pages）的访问此前完全无法统计 —— 后端只在自己
+// 渲染的页面上记 traffic，Pages 上的落地页/试检页根本不走后端，于是面板
+// 永远显示"零访问"，无法判断获客有没有效果。
+//
+// 用图片信标而不是 fetch：图片请求天然允许跨域，不需要预检、不需要处理
+// 响应，失败也静默 —— 埋点绝不能影响页面本身。
+// 只上报「页面类型 + 渠道标记 + 来源域名」，不含 IP / UA / 身份信息。
+function trackPage(page){
+  resolveApiBase(FALLBACK_API).then(function(base){
+    if(!base) return;
+    const q = new URLSearchParams(location.search);
+    const ch = (q.get("ch") || "").slice(0, 32);
+    let ref = "";
+    try{ ref = (document.referrer || "").slice(0, 200); }catch(e){}
+    const img = new Image();
+    img.referrerPolicy = "no-referrer";
+    img.src = base + "/api/track?page=" + encodeURIComponent(page)
+            + "&ch=" + encodeURIComponent(ch)
+            + "&ref=" + encodeURIComponent(ref);
+  }).catch(function(){ /* 埋点失败一律静默 */ });
 }
 
 let API_BASE="";
@@ -203,5 +225,6 @@ async function sendLead(){
       +'<a href="index.html#price">看价格 →</a>';
   }catch(e){h.textContent='提交失败：'+e;}
 }
+trackPage("scan");
 </script>
 </div></body></html>
