@@ -2,4 +2,4 @@ User-agent: *
 Allow: /
 Disallow: /pay/
 Disallow: /deliver/
-Sitemap: https://tydam-ch.github.io/guardlens/sitemap.xml
+Sitemap: https://b78f7ba720c2078c-183-6-87-53.serveousercontent.com/sitemap.xml
