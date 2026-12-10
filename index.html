@@ -106,9 +106,9 @@ footer{margin-top:36px;padding-top:16px;border-top:1px solid #dfe6e9;font-size:1
 // 声明顺序有讲究：FALLBACK_API 必须**先于**任何函数定义出现，
 // 否则 const 的暂时性死区（TDZ）会让先执行的函数引用它时抛
 // ReferenceError，整个脚本挂掉 —— 页面看起来"按钮点了没反应"。
-const REGISTRY_API = "https://api.github.com/gists/9f0a3896bd6783332737471051ddc91e";
-const REGISTRY_URL = "https://gist.githubusercontent.com/tydam-ch/9f0a3896bd6783332737471051ddc91e/raw/api.json";
-const FALLBACK_API = "https://cfe32456beb77d39-183-6-87-53.serveousercontent.com";
+const REGISTRY_API = "https://api.github.com/gists/3fe477ec284f87045281f7b36d076d78";
+const REGISTRY_URL = "https://gist.githubusercontent.com/tydam-ch/3fe477ec284f87045281f7b36d076d78/raw/api.json";
+const FALLBACK_API = "https://443a9cbfae78b4be-183-6-87-53.serveousercontent.com";
 
 // 破缓存用：注册表有 300 秒缓存，加随机参数即可拿到最新值。
 function _cb(){ return "?cb=" + Date.now(); }

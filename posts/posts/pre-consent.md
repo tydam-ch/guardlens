@@ -57,7 +57,7 @@ title: 「用户同意前已经收集了信息」——这条最容易被自己�
 
 ---
 
-免费试检（粘贴你的隐私政策看缺漏）：https://cfe32456beb77d39-183-6-87-53.serveousercontent.com/scan?ch=github_pages
+免费试检（粘贴你的隐私政策看缺漏）：https://443a9cbfae78b4be-183-6-87-53.serveousercontent.com/scan?ch=github_pages
 
 
 ---
