@@ -34,7 +34,7 @@ python run.py serve
 ## 三、发布通道状态
 
 已配置：github_pages
-未配置：devto、hashnode、mastodon、telegram、wecom、email
+未配置：devto、hashnode、mastodon、telegram、wecom
 
 未配置的通道不会发布，内容会落盘到 `out/pending/`，可手动复制发布。
 配置方式见项目根目录 `README.md` 的「获客通道配置」一节。

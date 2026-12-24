@@ -53,7 +53,7 @@
 
 ---
 
-免费试检（粘贴你的隐私政策看缺漏）：https://tydam-ch.github.io/guardlens/scan
+免费试检（粘贴你的隐私政策看缺漏）：https://tydam-ch.github.io/guardlens/scan?ch=content
 
 
 ---
