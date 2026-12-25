@@ -57,7 +57,7 @@ title: 保存期限写「永久保存」为什么直接违规
 
 ---
 
-免费试检（粘贴你的隐私政策看缺漏）：https://tydam-ch.github.io/guardlens/scan?ch=github_pages
+免费试检（粘贴你的隐私政策看缺漏）：https://tydam-ch.github.io/guardlens/scan?ch=github_pages?ch=content
 
 
 ---
